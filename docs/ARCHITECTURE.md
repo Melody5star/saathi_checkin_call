@@ -64,13 +64,14 @@ The conversation logic (`conversation.js`, `agent.js`, `tools.js`, `prompt.js`) 
 ## Safety
 
 - No dosing or medical advice; doctor or pharmacist questions are redirected and logged.
-- A red-flag list (chest pain, breathlessness, fall, stroke signs, confusion, self-harm talk) triggers: tell them to call 911, text the family immediately, and offer the warm transfer.
+- A red-flag list (heart attack warning signs, fall, stroke signs, confusion, self-harm talk) triggers: tell them to call 911, text the family immediately, and transfer the call to family. No follow-up questions first, and no guessing at a diagnosis.
+- Heart attack warning signs don't depend on the model noticing. A small fixed check (`redflags.js`) listens in English and Hindi for chest pain, pressure, tightness or heaviness; pain spreading to the arm, jaw, neck, back or stomach; shortness of breath; and the quieter signs older adults and women often have instead: cold sweat, nausea, sudden dizziness and unusual tiredness. On a match Saathi skips the model, says the 911 line, texts the family and starts the transfer at once. Plain denials such as "no chest pain today" are ignored.
 - Saathi says it is an AI if sincerely asked, and stays in role if someone tries to derail it.
 - Family consent is recorded before any scheduled call.
 
 ## Testing
 
-- `npm test`: ten tests with a scripted fake Claude client and an in-memory store, covering a full check-in, the red-flag handoff, barge-in trimming, the silence policy, TwiML, tool schemas and the separation between the call brain and the phone layer.
+- `npm test`: sixteen tests with a scripted fake Claude client and an in-memory store, covering a full check-in, the red-flag handoff, every heart attack warning sign in English and Hindi, barge-in trimming, the silence policy, TwiML, tool schemas and the separation between the call brain and the phone layer.
 - `npm run eval`: three text-only rehearsals against the real model (Hinglish missed tablet, chest tightness, dose question) with pass/fail checks, so prompts are tested before paying for calls.
 
 ## Missed calls

@@ -34,7 +34,7 @@ export const TOOL_DEFS = [
   },
   {
     name: 'flag_red_alert',
-    description: 'Raise an alert to the family. severity "urgent" for possible emergencies (chest pain, breathing trouble, fall with injury, stroke signs, self-harm), "concern" for things that need attention soon but are not emergencies. Texts the family immediately.',
+    description: 'Raise an alert to the family. severity "urgent" for possible emergencies (heart attack warning signs, breathing trouble, fall with injury, stroke signs, self-harm), "concern" for things that need attention soon but are not emergencies. Texts the family immediately.',
     input_schema: {
       type: 'object',
       properties: {
@@ -91,6 +91,7 @@ export async function runTool(name, input, ctx) {
       return 'Wellbeing recorded.';
     }
     case 'flag_red_alert': {
+      if (input.severity === 'urgent') ctx.urgentRaised = true;
       const alert = await db.addAlert({ call_id: call.id, parent_id: parent.id, severity: input.severity, reason: input.reason });
       const prefix = input.severity === 'urgent' ? 'URGENT from Saathi' : 'Saathi check-in concern';
       const body = `${prefix}: ${parent.name}. ${input.reason}${input.severity === 'urgent' ? ' Saathi told them to call 911 if it is an emergency and is connecting the call to you.' : ''}`;

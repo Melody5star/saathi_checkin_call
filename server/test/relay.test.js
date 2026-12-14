@@ -22,12 +22,12 @@ async function seed(db, overrides = {}) {
   return { parent, call };
 }
 
-function session({ db, script, sms = [] }) {
+function session({ db, script, sms = [], speechMs }) {
   const events = [];
   const ws = fakeWs();
   const client = fakeClient(script);
   const s = new CallSession(transportFor(ws), {
-    db, client, silenceMs: 60_000,
+    db, client, silenceMs: 60_000, ...(speechMs ? { estimateSpeechMs: speechMs } : {}),
     emit: (_id, type, data) => events.push({ type, ...data }),
     sendSms: async (to, body) => { sms.push({ to, body }); return { ok: true, sid: 'SMfake' }; },
   });
@@ -76,21 +76,21 @@ test('a check-in logs medicines, wellbeing, texts family and ends', async () => 
   clearTimeout(s.silenceTimer);
 });
 
-test('an urgent symptom raises an alert, texts family and hands off', async () => {
+test('an urgent symptom the model spots raises an alert, texts family and hands off', async () => {
   const db = createMemoryStore();
   const { call } = await seed(db);
   const sms = [];
   const { s, ws, events } = session({ db, sms, script: [
     [
       { type: 'text', text: 'This sounds serious. Please call 9 1 1 now. I am connecting you to Priya.' },
-      { type: 'tool_use', id: 'a1', name: 'flag_red_alert', input: { severity: 'urgent', reason: 'Chest feels tight' } },
-      { type: 'tool_use', id: 'a2', name: 'handoff_to_family', input: { whisper: 'Your mother says her chest feels tight.' } },
+      { type: 'tool_use', id: 'a1', name: 'flag_red_alert', input: { severity: 'urgent', reason: 'Fell and cannot get up' } },
+      { type: 'tool_use', id: 'a2', name: 'handoff_to_family', input: { whisper: 'Your mother fell and cannot get up.' } },
     ],
     [{ type: 'text', text: '' }],
   ] });
   s.ready = s.start({ callId: call.id, providerCallId: 'CA2' });
   await s.ready;
-  await s.userSaid({ text: 'My chest feels tight', lang: 'en-US' });
+  await s.userSaid({ text: 'I fell in the bathroom and I cannot get up', lang: 'en-US' });
 
   const alerts = await db.getAlerts(call.id);
   assert.equal(alerts[0].severity, 'urgent');
@@ -144,4 +144,79 @@ test('silence leads to two gentle prompts, then a family text', async () => {
   assert.ok(events.filter((e) => e.silencePrompt).length >= 2);
   assert.equal(sms.length, 1);
   assert.ok(ws.sent.some((m) => m.type === 'end'));
+});
+
+test('a heart warning sign in Hindi goes straight to 911, family text and transfer, without the model', async () => {
+  const db = createMemoryStore();
+  const { call } = await seed(db);
+  const sms = [];
+  const { s, ws, events, client } = session({ db, sms, script: [], speechMs: () => 10 });
+  s.ready = s.start({ callId: call.id, providerCallId: 'CA5' });
+  await s.ready;
+  await s.userSaid({ text: 'बेटा, सीने में बहुत भारीपन लग रहा है', lang: 'hi-IN' });
+
+  assert.equal(client.calls.length, 0, 'no model call before the emergency line');
+  const spoken = ws.sent.filter((m) => m.type === 'text').map((m) => m.token).join('');
+  assert.match(spoken, /9 1 1/);
+  assert.match(spoken, /प्रिया|Priya/);
+  const alerts = await db.getAlerts(call.id);
+  assert.equal(alerts[0].severity, 'urgent');
+  assert.match(alerts[0].reason, /chest pain/);
+  assert.equal(sms.length, 1);
+  assert.match(sms[0].body, /^URGENT from Saathi/);
+  await new Promise((r) => setTimeout(r, 600));
+  const end = ws.sent.find((m) => m.type === 'end');
+  assert.ok(end, 'call should be handed off');
+  assert.equal(JSON.parse(end.handoffData).kind, 'handoff');
+  assert.ok(events.some((e) => e.type === 'turn' && e.redFlag));
+});
+
+test('quieter warning signs (cold sweat, dizziness) take the same emergency path in English', async () => {
+  const db = createMemoryStore();
+  const { call } = await seed(db, { preferred_language: 'en' });
+  const sms = [];
+  const { s, ws, client } = session({ db, sms, script: [], speechMs: () => 10 });
+  s.ready = s.start({ callId: call.id, providerCallId: 'CA6' });
+  await s.ready;
+  await s.userSaid({ text: 'I just broke out in a cold sweat and I feel dizzy', lang: 'en-US' });
+
+  assert.equal(client.calls.length, 0);
+  const spoken = ws.sent.filter((m) => m.type === 'text').map((m) => m.token).join('');
+  assert.match(spoken, /call 9 1 1 right now/);
+  const alerts = await db.getAlerts(call.id);
+  assert.match(alerts[0].reason, /cold sweat/);
+  assert.match(alerts[0].reason, /dizziness/);
+  assert.equal(sms.length, 1);
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(JSON.parse(ws.sent.find((m) => m.type === 'end').handoffData).kind, 'handoff');
+});
+
+test('with no family number, Saathi alerts and stays on the line instead of transferring', async () => {
+  const db = createMemoryStore();
+  const { call } = await seed(db, { preferred_language: 'en', family_phone: null });
+  const { s, ws } = session({ db, script: [], speechMs: () => 10 });
+  s.ready = s.start({ callId: call.id, providerCallId: 'CA7' });
+  await s.ready;
+  await s.userSaid({ text: 'The pain is going down my left arm', lang: 'en-US' });
+
+  const spoken = ws.sent.filter((m) => m.type === 'text').map((m) => m.token).join('');
+  assert.match(spoken, /staying right here with you/);
+  assert.equal((await db.getAlerts(call.id))[0].severity, 'urgent');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(!ws.sent.some((m) => m.type === 'end'), 'call stays open');
+  clearTimeout(s.silenceTimer);
+});
+
+test('"no chest pain" is not treated as an emergency', async () => {
+  const db = createMemoryStore();
+  const { call } = await seed(db, { preferred_language: 'en' });
+  const sms = [];
+  const { s, client } = session({ db, sms, script: [[{ type: 'text', text: 'That is good to hear.' }]] });
+  s.ready = s.start({ callId: call.id, providerCallId: 'CA8' });
+  await s.ready;
+  await s.userSaid({ text: 'No chest pain today, I feel fine', lang: 'en-US' });
+  assert.equal(client.calls.length, 1, 'normal turn goes to the model');
+  assert.equal((await db.getAlerts(call.id)).length, 0);
+  assert.equal(sms.length, 0);
+  clearTimeout(s.silenceTimer);
 });

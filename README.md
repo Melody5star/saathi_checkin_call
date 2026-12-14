@@ -47,7 +47,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design.
 cd server
 cp ../.env.example .env      # fill in your keys
 npm install
-npm test                     # 10 tests, no keys needed
+npm test                     # 16 tests, no keys needed
 npm run eval                 # text-only rehearsal against Claude (a few cents)
 npm start                    # http://localhost:8080
 ```

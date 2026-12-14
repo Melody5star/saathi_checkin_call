@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Saathi Check-in Call · Get a call</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Twilio Voice AI Hackathon · Track 1</p>
+    <h1>साथी <span>Saathi</span></h1>
+    <p class="lede">A warm daily phone call for elderly parents, in Hindi or English, whichever they drift into. It checks medicines and wellbeing, and keeps their busy children in the loop.</p>
+  </div>
+</header>
+
+<main class="wrap grid">
+  <section class="card" id="start">
+    <h2>Get a call from Saathi</h2>
+    <p class="muted">Pick who you'll play, enter your number, and your phone rings in a few seconds. Go off-script. Interrupt. Switch to Hindi. Go quiet. Ask for a dose.</p>
+
+    <div id="personas" class="personas" role="radiogroup" aria-label="Choose a persona"></div>
+
+    <form id="callForm">
+      <label>Your phone number (US or Canada) <span class="muted">(not needed for the browser option)</span>
+        <input name="phone" type="tel" inputmode="tel" placeholder="+1 732 555 0100" autocomplete="tel" />
+      </label>
+      <label>Family number for the text and the warm transfer <span class="muted">(optional, can be the same phone)</span>
+        <input name="familyPhone" type="tel" inputmode="tel" placeholder="+1 908 555 0199" />
+      </label>
+      <label class="check"><input type="checkbox" name="consent" required /> I agree to receive one automated demo call and text at these numbers.</label>
+      <button type="submit" id="callBtn">📞 Call my phone</button>
+      <button type="button" id="browserBtn" class="secondary" hidden>🎧 Talk in this browser instead</button>
+      <button type="button" id="hangupBtn" class="secondary" hidden>Hang up</button>
+      <p id="formMsg" class="msg" role="status"></p>
+    </form>
+    <p class="muted small">Or dial <strong id="inboundNumber">Saathi's number</strong> any time to talk to Kamla-ji's check-in. Press 0 during a call to be connected to the family number.</p>
+  </section>
+
+  <section class="card live" id="live" hidden>
+    <div class="live-head">
+      <h2>Live call</h2>
+      <span id="callStatus" class="pill">waiting</span>
+    </div>
+    <div id="alertBanner" class="alert" hidden></div>
+    <div class="cols">
+      <div>
+        <h3>Conversation</h3>
+        <ol id="transcript" class="transcript" aria-live="polite"></ol>
+      </div>
+      <div>
+        <h3>Medicines</h3>
+        <ul id="meds" class="meds"></ul>
+        <h3>Wellbeing</h3>
+        <dl id="wellbeing" class="wellbeing"><dt>Sleep</dt><dd>…</dd><dt>Food</dt><dd>…</dd><dt>Mood</dt><dd>…</dd><dt>Pain</dt><dd>…</dd></dl>
+        <h3>Text to family</h3>
+        <div class="phone"><div id="sms" class="bubble muted">The summary appears here at the end of the call.</div></div>
+        <h3>Speed</h3>
+        <p class="latency"><span id="lat">–</span> ms to first word <span class="muted">(median this call)</span></p>
+        <p class="muted small" id="langs"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap muted small">
+  Saathi is a demo. It never gives medical advice and always tells people to call 911 in an emergency.
+  Built with Twilio ConversationRelay, Claude, Deepgram, ElevenLabs and Supabase. <a href="https://github.com/Melody5star/saathi-checkin-call">Source (MIT)</a>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/@twilio/voice-sdk@2/dist/twilio.min.js"></script>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

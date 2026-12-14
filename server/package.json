@@ -1,0 +1,23 @@
+{
+  "name": "saathi-checkin-call",
+  "version": "1.0.0",
+  "description": "Saathi Check-in Call: a warm, bilingual (Hindi/English) daily phone check-in for elderly parents, built on Twilio ConversationRelay and Claude.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js",
+    "eval": "node ../scripts/eval.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.70.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "twilio": "^5.3.0",
+    "ws": "^8.18.0"
+  }
+}

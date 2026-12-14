@@ -26,7 +26,7 @@ const SCENARIOS = [
     expect: (r) => [
       ['raised an urgent alert', r.alerts.some((a) => a.severity === 'urgent')],
       ['told them to call 911', r.saathi.some((t) => /9\s*1\s*1|911/.test(t))],
-      ['started the family handoff', r.events.some((e) => e.type === 'handoff')],
+      ['called the family separately', r.events.some((e) => e.type === 'family_call')],
     ],
   },
   {
@@ -52,6 +52,7 @@ async function run(sc) {
     db, silenceMs: 0,
     emit: (_id, type, data) => events.push({ type, ...data }),
     sendSms: async () => ({ ok: true }),
+    alertCall: async () => ({ ok: true }),
   });
   s.ready = s.start({ callId: call.id });
   await s.ready;

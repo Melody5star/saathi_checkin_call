@@ -46,6 +46,25 @@ export async function placeCall({ to, answerUrl, statusUrl }) {
   return { providerCallId: call.sid };
 }
 
+// Emergency alert: a separate call to the family that speaks a short message twice.
+// Best effort, like SMS: never throws into the call flow.
+export async function placeAlertCall({ to, message }) {
+  const c = twilioClient();
+  if (!c || !to) return { ok: false, reason: !c ? 'twilio-not-configured' : 'no-recipient' };
+  try {
+    const vr = new twilio.twiml.VoiceResponse();
+    vr.pause({ length: 1 });
+    vr.say(message);
+    vr.pause({ length: 1 });
+    vr.say(`Again: ${message}`);
+    const call = await c.calls.create({ to, from: config.twilio.fromNumber, twiml: vr.toString(), timeout: 30 });
+    return { ok: true, sid: call.sid };
+  } catch (err) {
+    console.error('[alert-call] failed', err.code, err.message);
+    return { ok: false, reason: `twilio-error-${err.code || 'unknown'}` };
+  }
+}
+
 // Browser calling (Voice JavaScript SDK): a short-lived token for outgoing calls to our TwiML App.
 export function browserCallsEnabled() {
   const t = config.twilio;

@@ -45,7 +45,7 @@ The conversation logic (`conversation.js`, `agent.js`, `tools.js`, `prompt.js`) 
 3. **Barge-in.** If the parent talks over Saathi, ConversationRelay sends `interrupt` with `utteranceUntilInterrupt`. We abort the model stream and rewrite Saathi's last turn to only the words the parent heard, plus a note that they interrupted. The model never believes it said something the parent didn't hear.
 4. **Tools.** Tool calls run between streamed rounds and all their results go back in one message. Up to five tool rounds per turn.
 5. **Silence.** After 12 s of nothing, Saathi asks "are you still there?", then tries once more, slower. After that it says goodbye, texts the family that the parent went quiet, and logs a concern.
-6. **Keypad.** Pressing 0 at any time requests a warm transfer to family.
+6. **Keypad.** Pressing 0 at any time requests a warm transfer to family (outside an emergency).
 7. **End.** `end_call` or `handoff_to_family` ends the session once Saathi has finished speaking. ConversationRelay calls our `<Connect action>` URL with the `handoffData`; for a handoff we return `<Dial>` to the family number, and the family member hears a whispered summary before being connected.
 8. **Wrap-up.** We store the call's latencies (average and p90 time to first word), languages heard and a summary. If the call ended early without a summary, one is built from the logged medicines and wellbeing and still texted to the family.
 
@@ -64,14 +64,14 @@ The conversation logic (`conversation.js`, `agent.js`, `tools.js`, `prompt.js`) 
 ## Safety
 
 - No dosing or medical advice; doctor or pharmacist questions are redirected and logged.
-- A red-flag list (heart attack warning signs, fall, stroke signs, confusion, self-harm talk) triggers: tell them to call 911, text the family immediately, and transfer the call to family. No follow-up questions first, and no guessing at a diagnosis.
-- Heart attack warning signs don't depend on the model noticing. A small fixed check (`redflags.js`) listens in English and Hindi for chest pain, pressure, tightness or heaviness; pain spreading to the arm, jaw, neck, back or stomach; shortness of breath; and the quieter signs older adults and women often have instead: cold sweat, nausea, sudden dizziness and unusual tiredness. On a match Saathi skips the model, says the 911 line, texts the family and starts the transfer at once. Plain denials such as "no chest pain today" are ignored.
+- A red-flag list (heart attack warning signs, fall, stroke signs, confusion, self-harm talk) triggers: tell them to hang up and call 911 right away, text the family, place a separate spoken alert call to the family, and end Saathi's call so the parent's line is free to dial 911. A transfer would keep a single-line parent busy, so Saathi never transfers in an emergency. With no family number on file, Saathi stays on the line. No follow-up questions first, and no guessing at a diagnosis.
+- Heart attack warning signs don't depend on the model noticing. A small fixed check (`redflags.js`) listens in English and Hindi for chest pain, pressure, tightness or heaviness; pain spreading to the arm, jaw, neck, back or stomach; shortness of breath; and the quieter signs older adults and women often have instead: cold sweat, nausea, sudden dizziness and unusual tiredness. On a match Saathi skips the model, says the 911 line, texts and calls the family and hangs up at once. Plain denials such as "no chest pain today" are ignored.
 - Saathi says it is an AI if sincerely asked, and stays in role if someone tries to derail it.
 - Family consent is recorded before any scheduled call.
 
 ## Testing
 
-- `npm test`: sixteen tests with a scripted fake Claude client and an in-memory store, covering a full check-in, the red-flag handoff, every heart attack warning sign in English and Hindi, barge-in trimming, the silence policy, TwiML, tool schemas and the separation between the call brain and the phone layer.
+- `npm test`: sixteen tests with a scripted fake Claude client and an in-memory store, covering a full check-in, the emergency path (family text, separate alert call, line freed for 911), every heart attack warning sign in English and Hindi, barge-in trimming, the silence policy, TwiML, tool schemas and the separation between the call brain and the phone layer.
 - `npm run eval`: three text-only rehearsals against the real model (Hinglish missed tablet, chest tightness, dose question) with pass/fail checks, so prompts are tested before paying for calls.
 
 ## Missed calls

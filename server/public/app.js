@@ -89,6 +89,7 @@ async function watch(callId) {
       case 'alert': showAlert(ev); $('#sms').textContent = ev.sms; $('#sms').classList.remove('muted'); break;
       case 'summary': $('#sms').textContent = ev.sms; $('#sms').classList.remove('muted'); break;
       case 'handoff': addTurn('system', '📞 Warm transfer to family'); break;
+      case 'family_call': addTurn('system', '🚨 Calling family with an emergency alert'); break;
       case 'ended':
         setStatus(ev.status);
         if (ev.languages?.length) $('#langs').textContent = `Languages heard: ${ev.languages.join(', ')}`;

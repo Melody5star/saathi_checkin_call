@@ -34,7 +34,7 @@ export const TOOL_DEFS = [
   },
   {
     name: 'flag_red_alert',
-    description: 'Raise an alert to the family. severity "urgent" for possible emergencies (heart attack warning signs, breathing trouble, fall with injury, stroke signs, self-harm), "concern" for things that need attention soon but are not emergencies. Texts the family immediately.',
+    description: 'Raise an alert to the family. severity "urgent" for possible emergencies (heart attack warning signs, breathing trouble, fall with injury, stroke signs, self-harm), "concern" for things that need attention soon but are not emergencies. Texts the family immediately. For urgent, it also places a separate call to the family and ends this call, so the parent\'s line is free to dial 911.',
     input_schema: {
       type: 'object',
       properties: {
@@ -59,7 +59,7 @@ export const TOOL_DEFS = [
   },
   {
     name: 'handoff_to_family',
-    description: 'Warm-transfer the call to the family member. Use after an urgent alert, or when the parent asks for their family or a real person. Say one short sentence first telling them you are connecting them.',
+    description: 'Warm-transfer the call to the family member when the parent asks for their family or a real person. Never use it for an emergency: flag_red_alert already calls the family, and a transfer would keep the parent\'s line busy when they need to dial 911. Say one short sentence first telling them you are connecting them.',
     input_schema: {
       type: 'object',
       properties: { whisper: { type: 'string', description: 'One or two sentences in English that the family member hears privately before being connected, e.g. "Your mother says her chest feels heavy. She was told to call 911 if it is an emergency."' } },
@@ -93,12 +93,25 @@ export async function runTool(name, input, ctx) {
     case 'flag_red_alert': {
       if (input.severity === 'urgent') ctx.urgentRaised = true;
       const alert = await db.addAlert({ call_id: call.id, parent_id: parent.id, severity: input.severity, reason: input.reason });
-      const prefix = input.severity === 'urgent' ? 'URGENT from Saathi' : 'Saathi check-in concern';
-      const body = `${prefix}: ${parent.name}. ${input.reason}${input.severity === 'urgent' ? ' Saathi told them to call 911 if it is an emergency and is connecting the call to you.' : ''}`;
+      const urgent = input.severity === 'urgent';
+      const prefix = urgent ? 'URGENT from Saathi' : 'Saathi check-in concern';
+      const body = `${prefix}: ${parent.name}. ${input.reason}${urgent ? ` Saathi told them to hang up and call 911 right away${familyPhone ? ' and is calling you now' : ''}.` : ''}`;
       const sms = await sendSms(familyPhone, body);
-      await db.updateAlert(alert.id, { family_notified: sms.ok });
+      let called = null;
+      if (urgent && familyPhone) {
+        // A separate call, so the parent's own line stays free to dial 911.
+        const alertCall = ctx.alertCall || ((to, message) => telephony.placeAlertCall({ to, message }));
+        const spoken = `This is Saathi, calling about ${parent.name}. ${input.reason} Saathi told ${parent.name} to hang up and call 9 1 1 right away. Please call ${parent.name} or emergency services now.`;
+        called = await alertCall(familyPhone, spoken);
+        ctx.pendingEnd = { kind: 'end' };
+        emit('family_call', { message: spoken, placed: Boolean(called?.ok) });
+      }
+      await db.updateAlert(alert.id, { family_notified: Boolean(sms.ok || called?.ok) });
       emit('alert', { severity: input.severity, reason: input.reason, sms: body, smsDelivered: sms.ok });
-      return sms.ok ? 'Alert saved and family texted.' : 'Alert saved. The family text could not be sent, so continue with the handoff if urgent.';
+      if (!urgent) return sms.ok ? 'Alert saved and family texted.' : 'Alert saved. The family text could not be sent.';
+      return familyPhone
+        ? 'Alert saved, and the family is being texted and called. This call will end after your sentence so their line is free for 911. Do not call handoff_to_family.'
+        : 'Alert saved. No family number is on file. Tell them again to hang up and call 9 1 1, and stay with them if they stay on the line.';
     }
     case 'send_family_summary': {
       const body = `Saathi check-in for ${parent.name}:\n${input.summary}`;
@@ -108,6 +121,9 @@ export async function runTool(name, input, ctx) {
       return 'Summary sent to the family.';
     }
     case 'handoff_to_family': {
+      if (ctx.urgentRaised && familyPhone) {
+        return 'The family is already being called separately. Do not transfer: the call will end so their line is free for 911.';
+      }
       if (familyPhone) ctx.pendingEnd = { kind: 'handoff', whisper: input.whisper };
       emit('handoff', { whisper: input.whisper, to: familyPhone ? 'family' : 'none' });
       return familyPhone

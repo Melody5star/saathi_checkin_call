@@ -31,6 +31,7 @@ export class CallSession {
     this.db = deps.db || defaultDb;
     this.emitFn = deps.emit || defaultEmit;
     this.sendSms = deps.sendSms || ((to, body) => telephony.sendSms(to, body));
+    this.alertCall = deps.alertCall || ((to, message) => telephony.placeAlertCall({ to, message }));
     this.client = deps.client; // optional Anthropic client override (tests)
     this.silenceMs = deps.silenceMs ?? config.silence.promptAfterSec * 1000;
     this.speechMs = deps.estimateSpeechMs || estimateSpeechMs; // overridable in tests
@@ -70,6 +71,7 @@ export class CallSession {
       familyPhone: this.parent.family_phone,
       emit: (type, data) => this.emit(type, data),
       sendSms: this.sendSms,
+      alertCall: this.alertCall,
       pendingEnd: null,
     };
     this.contextBlock = callContextBlock({ parent: this.parent, medications: this.medications, lastCall: lastNote, persona: this.call.persona });
@@ -165,22 +167,22 @@ export class CallSession {
     }
   }
 
-  // Tell them to call 911, text the family and transfer the call, with no questions first.
+  // Tell them to hang up and call 911, then text and call the family separately, so a parent
+  // with one phone line is free to dial 911. No questions first.
   async heartEmergency(text, signs, lang) {
     const en = lang ? !lang.toLowerCase().startsWith('hi') : this.parent.preferred_language === 'en';
     const family = this.parent.family_name || (en ? 'your family' : 'परिवार');
     const hasFamily = Boolean(this.parent.family_phone);
     const line = en
-      ? `This could be serious. If this is an emergency, please hang up and call 9 1 1 right now. I've texted ${family}${hasFamily ? ` and I'm connecting you to ${family} now.` : ', and I am staying right here with you.'}`
-      : `यह गंभीर हो सकता है। अगर यह इमरजेंसी है, तो अभी फ़ोन रखकर 9 1 1 पर कॉल कीजिए। मैंने ${family} को मैसेज कर दिया है${hasFamily ? ` और अभी आपको उनसे जोड़ रही हूँ।` : `, और मैं आपके साथ हूँ।`}`;
+      ? `This could be serious. Please hang up now and call 9 1 1 right away. ${hasFamily ? `I'm calling and texting ${family} at the same time.` : "If you can't, I'm staying right here with you."}`
+      : `यह गंभीर हो सकता है। कृपया अभी फ़ोन रखिए और तुरंत 9 1 1 पर कॉल कीजिए। ${hasFamily ? `मैं इसी समय ${family} को कॉल और मैसेज कर रही हूँ।` : 'अगर आप नहीं कर पा रहे, तो मैं यहीं आपके साथ हूँ।'}`;
     this.transport.speak(line, true);
     const what = signs.map((s) => s.label).join('; ');
     await runTool('flag_red_alert', { severity: 'urgent', reason: `${this.parent.name} said: "${text}" (possible heart attack warning sign: ${what}).` }, this.toolCtx);
-    await runTool('handoff_to_family', { whisper: `This is Saathi. ${this.parent.name} just said "${text}", which can be a heart attack warning sign. I told them to call 911 if it is an emergency. Connecting you now.` }, this.toolCtx);
-    this.messages.push({ role: 'assistant', content: `${line} [Saathi raised an urgent alert, texted the family and started the transfer.]` });
+    this.messages.push({ role: 'assistant', content: `${line} [Saathi raised an urgent alert and is texting and calling the family.]` });
     await this.db.addTurn({ call_id: this.call.id, speaker: 'saathi', text: line });
     this.emit('turn', { speaker: 'saathi', text: line, redFlag: signs.map((s) => s.key) });
-    if (this.toolCtx.pendingEnd?.kind === 'handoff') {
+    if (this.toolCtx.pendingEnd) {
       setTimeout(() => this.endSession(), this.speechMs(line) + 400);
     } else {
       this.armSilence(this.speechMs(line));

@@ -24,7 +24,7 @@ Millions of elderly South Asian parents live with or near their adult children i
 4. Asks about sleep, food, mood and pain.
 5. Listens for red flags: chest pain, breathlessness, a fall, confusion, sounding very alone.
 6. Ends warmly and texts the family a short summary.
-7. On a red flag: tells them to call 911 if it's an emergency, texts the family at once, and warm-transfers the call to the family member, who first hears a whispered summary.
+7. On a red flag: tells them to hang up and call 911 right away, texts the family, places a separate alert call to the family member and ends its own call, so the parent's phone line is free for 911. With no family number on file, it stays on the line instead.
 
 Saathi never gives dosing or medical advice, never says "you're fine", and says plainly that it is an AI if asked.
 
@@ -33,7 +33,7 @@ Saathi never gives dosing or medical advice, never says "you're fine", and says 
 | Twilio product | What Saathi uses it for |
 | --- | --- |
 | **ConversationRelay** | The whole live conversation: Deepgram `nova-3` speech recognition with `language="multi"` for Hindi/English code-switching, an ElevenLabs multilingual voice, barge-in (`interruptible="speech"`), backchannel and echo filtering, keypad input, and medicine-name speech hints. |
-| **Programmable Voice** | Outbound calls (`calls.create`) with answering-machine detection, inbound calls to the Saathi number, `<Connect action>` to hand off, and `<Dial>` with a whisper URL for the warm transfer to family. |
+| **Programmable Voice** | Outbound calls (`calls.create`) with answering-machine detection, inbound calls to the Saathi number, `<Connect action>` to hand off, `<Dial>` with a whisper URL when the parent asks for their family, and a separate spoken alert call to the family in an emergency. |
 | **Voice JavaScript SDK** | The "Talk in this browser" button, so judges can try it without a phone call. |
 | **Programmable Messaging** | The family summary text, urgent alerts, missed-call and went-quiet notices. |
 
